@@ -1,31 +1,68 @@
-<?php
+<?php  
 session_start();
-include '../config.php'; // Kết nối database
+include '../config.php';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $email = trim($_POST['email']);
     $password = trim($_POST['password']);
 
-    // Sử dụng prepared statement để tránh SQL Injection
-    $stmt = $conn->prepare("SELECT * FROM users WHERE email = ? AND role = ?");
-    $role = "admin"; // Gán role cho Admin
-    $stmt->bind_param("ss", $email, $role);
+    // Kiểm tra email trong bảng users
+    $stmt = $conn->prepare("SELECT * FROM users WHERE email = ?");
+    $stmt->bind_param("s", $email);
     $stmt->execute();
     $result = $stmt->get_result();
     $user = $result->fetch_assoc();
 
     if ($user && password_verify($password, $user['password'])) {
-        $_SESSION['admin_id'] = $user['user_id'];  
-        $_SESSION['admin_role'] = $user['role'];  
-        $_SESSION['admin_name'] = $user['name'];  
-        // Chuyển hướng đến dashboard admin
+    if ($user['role'] === 'admin' || $user['role'] === 'staff') {
+        $_SESSION['admin_id'] = $user['user_id'];   // 👉 KHÁC với user_id
+        $_SESSION['admin_role'] = $user['role'];
+
+        if ($user['role'] === 'admin') {
+            $_SESSION['admin_name'] = $user['name'];
+        }
+
+        if ($user['role'] === 'staff') {
+            // Lấy tên nhân viên
+            $stmt_staff = $conn->prepare("SELECT full_name FROM staff WHERE user_id = ?");
+            $stmt_staff->bind_param("i", $user['user_id']);
+            $stmt_staff->execute();
+            $result_staff = $stmt_staff->get_result();
+            $staff = $result_staff->fetch_assoc();
+
+            $_SESSION['admin_name'] = $staff ? $staff['full_name'] : 'Nhân viên';
+
+            // Load quyền
+            $perm_query = $conn->prepare("
+                SELECT p.name 
+                FROM user_permissions up
+                JOIN permissions p ON up.permission_id = p.permission_id
+                WHERE up.user_id = ?
+            ");
+            $perm_query->bind_param("i", $user['user_id']);
+            $perm_query->execute();
+            $perm_result = $perm_query->get_result();
+
+            $permissions = [];
+            while ($row = $perm_result->fetch_assoc()) {
+                $permissions[] = $row['name'];
+            }
+            $_SESSION['permissions'] = $permissions;
+        }
+
         header("Location: dashboard.php");
         exit();
+    } else {
+        $error = "Tài khoản này không có quyền vào hệ thống quản trị!";
+    }
+
+
     } else {
         $error = "Email hoặc mật khẩu không đúng!";
     }
 }
 ?>
+
 
 <!DOCTYPE html>
 <html lang="vi">

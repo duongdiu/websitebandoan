@@ -34,7 +34,7 @@ $orders = mysqli_fetch_all($result, MYSQLI_ASSOC);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="style.css">
+   
     <title>Đơn hàng của tôi</title>
     <style>
     .container {
@@ -77,36 +77,63 @@ $orders = mysqli_fetch_all($result, MYSQLI_ASSOC);
     }
 
     .status {
-        font-weight: bold;
-        padding: 5px 10px;
-        border-radius: 5px;
-        display: inline-block;
+         display: inline-block;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 0.9rem;
+    color: #fff;
+    min-width: 110px;
+    text-align: center;
     }
+    
+/* Background riêng cho từng status */
+.status.waiting {
+    background-color: #6c757d; /* xám */
+    color: #fff;
+}
 
-    .status.pending {
-        background-color: #ffcc00;
-        color: #000;
-    }
+.status.pending {
+    background-color: #ffcc00; /* vàng */
+    color: #fff;
+}
 
-    .status.processing {
-        background-color: #007bff;
-        color: #fff;
-    }
+.status.processing {
+    background-color: #007bff; /* xanh dương */
+    color: #fff;
+}
 
-    .status.shipped {
-        background-color: #17a2b8;
-        color: #fff;
-    }
+.status.shipped {
+    background-color: #17a2b8; /* xanh ngọc */
+    color: #fff;
+}
 
-    .status.completed {
-        background-color: #28a745;
-        color: #fff;
-    }
+.status.completed {
+    background-color: #28a745; /* xanh lá */
+    color: #fff;
+}
 
-    .status.canceled {
-        background-color: #dc3545;
-        color: #fff;
-    }
+.status.canceled {
+    background-color: #dc3545; /* đỏ */
+    color: #fff;
+}
+
+/* ===== thêm mới cho thanh toán ===== */
+.status.pending-payment {
+    background-color: #fd7e14; /* cam */
+    color: #fff;
+}
+
+.status.paid {
+    background-color: #20c997; /* xanh ngọc đậm hơn */
+    color: #fff;
+}
+
+.status.failed {
+    background-color: #6f42c1; /* tím đậm */
+    color: #fff;
+}
+
     .pagination-btn {
     display: inline-block;
     padding: 8px 12px;
@@ -124,6 +151,27 @@ $orders = mysqli_fetch_all($result, MYSQLI_ASSOC);
 .pagination-btn.active {
     background-color: #333;
 }
+.btn-detail {
+    display: inline-block;
+    padding: 6px 14px;
+    background-color: #17a2b8;  /* xanh biển */
+    color: #fff;
+    text-decoration: none;
+    border-radius: 8px;
+    font-weight: 500;
+    font-size: 0.9rem;
+    transition: all 0.3s ease;
+}
+
+.btn-detail:hover {
+    background-color: #138496;  /* xanh đậm khi hover */
+    transform: scale(1.05);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+}
+.status-pending-payment { color: orange; font-weight: bold; }
+.status-paid { color: green; font-weight: bold; }
+.status-failed { color: red; font-weight: bold; }
+
     </style>
 </head>
 <body>
@@ -149,33 +197,65 @@ $orders = mysqli_fetch_all($result, MYSQLI_ASSOC);
                     <td><?php echo number_format($order['final_total'], 0, ',', '.'); ?> VNĐ</td>
                     <td>
                         <span class="status <?php echo strtolower($order['order_status']); ?>">
-                            <?php 
-                                $status = strtolower($order['order_status']);
-                                switch ($status) {
-                                    case 'pending':
-                                        echo "⏳ Chờ xác nhận";
-                                        break;
-                                    case 'processing':
-                                        echo "🔄 Đang xử lý";
-                                        break;
-                                    case 'shipped':
-                                        echo "🚚 Đang giao";
-                                        break;
-                                    case 'completed':
-                                        echo "✅ Hoàn thành";
-                                        break;
-                                    case 'canceled':
-                                        echo "❌ Đã hủy";
-                                        break;
-                                    default:
-                                        echo ucfirst($order['order_status']);
-                                }
-                            ?>
+                           <?php  
+$status = strtolower($order['order_status']);
+$class = 'status'; // class chung cho badge
+$text = '';
+
+switch ($status) {
+    case 'waiting':
+        $text = "⏳ Chờ xử lý";
+        $class .= ' status-waiting';
+        break;
+    case 'pending':
+        $text = "✅ Đã xác nhận";
+        $class .= ' status-pending';
+        break;
+    case 'processing':
+        $text = "🔄 Đang xử lý";
+        $class .= ' status-processing';
+        break;
+    case 'shipped':
+        $text = "🚚 Đang giao";
+        $class .= ' status-shipped';
+        break;
+    case 'completed':
+        $text = "✔️ Hoàn thành";
+        $class .= ' status-completed';
+        break;
+    case 'canceled':
+        $text = "❌ Đã hủy";
+        $class .= ' status-canceled';
+        break;
+
+    // ==== mới thêm cho thanh toán ====
+    case 'pending_payment':
+        $text = "💳 Chờ thanh toán";
+        $class .= ' status-pending-payment';
+        break;
+    case 'paid':
+        $text = "💰 Đã thanh toán";
+        $class .= ' status-paid';
+        break;
+    case 'failed':
+        $text = "⚠️ Thanh toán thất bại";
+        $class .= ' status-failed';
+        break;
+
+    default:
+        $text = ucfirst($order['order_status']);
+}
+
+echo '<span class="' . $class . '">' . $text . '</span>';
+?>
+
                         </span>
                     </td>
                     <td>
-                        <a href="order_detail.php?order_id=<?php echo $order['order_id']; ?>">Xem chi tiết</a>
-                    </td>
+    <a href="order_detail.php?order_id=<?= $order['order_id'] ?>" class="btn-detail">
+        🔍 Xem chi tiết
+    </a>
+</td>
                 </tr>
             <?php endforeach; ?>
         </table>

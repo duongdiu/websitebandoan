@@ -1,0 +1,53 @@
+2025-09-22 09:49:11 PAYMENT REQ
+HASHDATA: vnp_Amount=7500000&vnp_BankCode=NCB&vnp_Command=pay&vnp_CreateDate=20250922094911&vnp_CurrCode=VND&vnp_ExpireDate=20250922100411&vnp_IpAddr=%3A%3A1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+%2335&vnp_OrderType=billpayment&vnp_ReturnUrl=http%3A%2F%2Fdgdiu.food%2Ffood_order%2Fvnpay_return.php&vnp_TmnCode=BWBGDP0J&vnp_TxnRef=35&vnp_Version=2.1.0
+SECURE:   f55c99fdac1bb6f3c1ebeb3b62695a412b0913ae6cc13c5f539d63994e55c09b4a0ad8de1c9d7196b5a1b5abc896cfdc5060b4a90593ed927f73f139c88a9bd0
+
+2025-09-22 09:50:06 RETURN
+HASHDATA: vnp_Amount=7500000&vnp_BankCode=NCB&vnp_BankTranNo=VNP15175925&vnp_CardType=ATM&vnp_OrderInfo=Thanh+toan+don+hang+%2335&vnp_PayDate=20250922095127&vnp_ResponseCode=00&vnp_TmnCode=BWBGDP0J&vnp_TransactionNo=15175925&vnp_TransactionStatus=00&vnp_TxnRef=35
+SECURE_LOCAL: 62b4f8591d055e337ff0d07f3693f553f620b3b0ccc8f25ba7c962a0a48a199a0cd20647ce65b9539e3b638669c125fcaf9b6129ff0aca3f9249795a1b40ed66
+SECURE_VNP:   62b4f8591d055e337ff0d07f3693f553f620b3b0ccc8f25ba7c962a0a48a199a0cd20647ce65b9539e3b638669c125fcaf9b6129ff0aca3f9249795a1b40ed66
+
+2025-10-13 19:28:06 PAYMENT REQ
+HASHDATA: vnp_Amount=9000000&vnp_BankCode=NCB&vnp_Command=pay&vnp_CreateDate=20251013192806&vnp_CurrCode=VND&vnp_ExpireDate=20251013194306&vnp_IpAddr=%3A%3A1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+%2338&vnp_OrderType=billpayment&vnp_ReturnUrl=http%3A%2F%2Fdgdiu.food%2Ffood_order%2Fvnpay_return.php&vnp_TmnCode=BWBGDP0J&vnp_TxnRef=38&vnp_Version=2.1.0
+SECURE:   20b1a7c630b6e6555535b5cdfaffb5d1595d7a8caa9993a2db6194c835c92eab2f3cf142ba8da7d7aa20b152346a7128289321f049bd0ec8134c1129f0b35ce3
+
+2025-10-13 19:30:30 PAYMENT REQ
+HASHDATA: vnp_Amount=11500000&vnp_BankCode=&vnp_Command=pay&vnp_CreateDate=20251013193030&vnp_CurrCode=VND&vnp_ExpireDate=20251013194530&vnp_IpAddr=%3A%3A1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+%2339&vnp_OrderType=billpayment&vnp_ReturnUrl=http%3A%2F%2Fdgdiu.food%2Ffood_order%2Fvnpay_return.php&vnp_TmnCode=BWBGDP0J&vnp_TxnRef=39&vnp_Version=2.1.0
+SECURE:   206c14e5a5b338508183d52aaa5c08a742f78abd2e7ba3584ee0764a6411383c7b643be63d1c1c305e4a8c29787a8abe7259d9e58fe5c0962a91c4ebb79f8b51
+
+2025-10-13 19:33:46 PAYMENT REQ
+HASHDATA: vnp_Amount=12000000&vnp_BankCode=NCB&vnp_Command=pay&vnp_CreateDate=20251013193346&vnp_CurrCode=VND&vnp_ExpireDate=20251013194846&vnp_IpAddr=%3A%3A1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+%2340&vnp_OrderType=billpayment&vnp_ReturnUrl=http%3A%2F%2Fdgdiu.food%2Ffood_order%2Fvnpay_return.php&vnp_TmnCode=BWBGDP0J&vnp_TxnRef=40&vnp_Version=2.1.0
+SECURE:   a0b89e14bd48b8c65baa4ee1570c073ee87416ceba09323123125ea48010da66ca04134d52ad821813f6e3ea341d73d8861885279b210c35270e7224bb45bad0
+
+2025-10-13 19:35:03 RETURN
+HASHDATA: vnp_Amount=12000000&vnp_BankCode=NCB&vnp_BankTranNo=VNP15201380&vnp_CardType=ATM&vnp_OrderInfo=Thanh+toan+don+hang+%2340&vnp_PayDate=20251013193632&vnp_ResponseCode=00&vnp_TmnCode=BWBGDP0J&vnp_TransactionNo=15201380&vnp_TransactionStatus=00&vnp_TxnRef=40
+SECURE_LOCAL: 337d5ea68edc0647a94ae7c948407e6efdd3a0a81a7f1880a5544e37a365d3216048a044032463c2bdccbb9f3def95cb8d5a9d61d506f8aaedc0840c2f6342be
+SECURE_VNP:   337d5ea68edc0647a94ae7c948407e6efdd3a0a81a7f1880a5544e37a365d3216048a044032463c2bdccbb9f3def95cb8d5a9d61d506f8aaedc0840c2f6342be
+
+2025-10-13 19:36:36 PAYMENT REQ
+HASHDATA: vnp_Amount=21200000&vnp_Command=pay&vnp_CreateDate=20251013193636&vnp_CurrCode=VND&vnp_ExpireDate=20251013195136&vnp_IpAddr=%3A%3A1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+%2341&vnp_OrderType=billpayment&vnp_ReturnUrl=http%3A%2F%2Fdgdiu.food%2Ffood_order%2Fvnpay_return.php&vnp_TmnCode=BWBGDP0J&vnp_TxnRef=41&vnp_Version=2.1.0
+SECURE:   30d7744c41c1c1994268fc44851fe28ae53fe3dd121e931ab2c7073633a719e709be03a4f33d9763b8c66374bae46bf560645e1d1afb87c07b08bbca79fbb215
+
+2025-10-13 19:37:14 RETURN
+HASHDATA: vnp_Amount=21200000&vnp_BankCode=VNPAY&vnp_CardType=QRCODE&vnp_OrderInfo=Thanh+toan+don+hang+%2341&vnp_PayDate=20251013193816&vnp_ResponseCode=24&vnp_TmnCode=BWBGDP0J&vnp_TransactionNo=0&vnp_TransactionStatus=02&vnp_TxnRef=41
+SECURE_LOCAL: b9b373dceacc235c76dffa3bb1595010647d87d33568921a52a28c98796ee0a0a6b5f85f4356becd249db6c87324aefe129c430875599d67187757a018a9ff8a
+SECURE_VNP:   b9b373dceacc235c76dffa3bb1595010647d87d33568921a52a28c98796ee0a0a6b5f85f4356becd249db6c87324aefe129c430875599d67187757a018a9ff8a
+
+2025-10-13 19:38:31 PAYMENT REQ
+HASHDATA: vnp_Amount=19000000&vnp_Command=pay&vnp_CreateDate=20251013193831&vnp_CurrCode=VND&vnp_ExpireDate=20251013195331&vnp_IpAddr=%3A%3A1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+%2342&vnp_OrderType=billpayment&vnp_ReturnUrl=http%3A%2F%2Fdgdiu.food%2Ffood_order%2Fvnpay_return.php&vnp_TmnCode=BWBGDP0J&vnp_TxnRef=42&vnp_Version=2.1.0
+SECURE:   2c5c34f4cfc9c14a1989f1dff1cf819478f819ded08a4c97a7620a4b634bf4fb8422cfae7420f8e3c19b2f8e2d1f2a10a47fcee11a387be6eb888c6acbc5e26a
+
+2025-10-13 19:39:57 RETURN
+HASHDATA: vnp_Amount=19000000&vnp_BankCode=NCB&vnp_BankTranNo=VNP15201386&vnp_CardType=ATM&vnp_OrderInfo=Thanh+toan+don+hang+%2342&vnp_PayDate=20251013194127&vnp_ResponseCode=00&vnp_TmnCode=BWBGDP0J&vnp_TransactionNo=15201386&vnp_TransactionStatus=00&vnp_TxnRef=42
+SECURE_LOCAL: 81920526352991557960d4d6c00e2e7a8c55df31b43abbb6edc714cc626fdc6979d875dafd60aeeef763098f3fc12907de1ecd398fa6f5db2bc7cd32a93d7175
+SECURE_VNP:   81920526352991557960d4d6c00e2e7a8c55df31b43abbb6edc714cc626fdc6979d875dafd60aeeef763098f3fc12907de1ecd398fa6f5db2bc7cd32a93d7175
+
+2025-10-14 10:48:32 PAYMENT REQ
+HASHDATA: vnp_Amount=14000000&vnp_Command=pay&vnp_CreateDate=20251014104832&vnp_CurrCode=VND&vnp_ExpireDate=20251014110332&vnp_IpAddr=%3A%3A1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+%2344&vnp_OrderType=billpayment&vnp_ReturnUrl=http%3A%2F%2Fdgdiu.food%2Ffood_order%2Fvnpay_return.php&vnp_TmnCode=BWBGDP0J&vnp_TxnRef=44&vnp_Version=2.1.0
+SECURE:   9017eab29c841cbdc558960aac8c5d8fbcb426e7c83e1fb7fcb9cae2a6b46a48f490b2d9457acd9658e4a7b213d723c2958a238639146f810b1498e85ad11145
+
+2025-10-14 10:49:23 RETURN
+HASHDATA: vnp_Amount=14000000&vnp_BankCode=NCB&vnp_BankTranNo=VNP15202258&vnp_CardType=ATM&vnp_OrderInfo=Thanh+toan+don+hang+%2344&vnp_PayDate=20251014105057&vnp_ResponseCode=00&vnp_TmnCode=BWBGDP0J&vnp_TransactionNo=15202258&vnp_TransactionStatus=00&vnp_TxnRef=44
+SECURE_LOCAL: 28de69db57c2026fbcd0dc6ae72f8eed7764c850c8f83f3531ecaa7cf215772a82328fb85544a44a5ccb04fed13467e65a2ff6d55eafdb978f8bf81ae0b541de
+SECURE_VNP:   28de69db57c2026fbcd0dc6ae72f8eed7764c850c8f83f3531ecaa7cf215772a82328fb85544a44a5ccb04fed13467e65a2ff6d55eafdb978f8bf81ae0b541de
+

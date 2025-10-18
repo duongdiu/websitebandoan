@@ -1,30 +1,38 @@
-<?php
-require 'config.php'; // Kết nối CSDL
+<?php 
+require 'config.php';
 
-$total = isset($_GET['total']) ? (int)$_GET['total'] : 0;
-$current_date = date('Y-m-d'); // Lấy ngày hiện tại
+header('Content-Type: application/json');
 
-$sql = "SELECT * FROM promotions 
-        WHERE status = 'active' 
-        AND start_date <= '$current_date' 
-        AND end_date >= '$current_date'
-        AND discount_percent IS NOT NULL"; 
+// Lấy voucher theo đơn hàng
+$query = "
+    SELECT 
+        id, 
+        title,
+        code, 
+        discount_percent, 
+        min_order_amount, 
+        start_date, 
+        end_date
+    FROM promotions
+    WHERE apply_type = 'order'
+      AND status = 'active'
+      AND CURDATE() BETWEEN start_date AND end_date
+    ORDER BY id DESC
+";
 
-$result = $conn->query($sql);
-$vouchers = [];
+$result = $conn->query($query);
 
-if ($result->num_rows > 0) {
-    while ($row = $result->fetch_assoc()) {
-        $vouchers[] = [
-            "id" => $row["id"],
-            "title" => $row["title"],
-            "code" => $row["code"],
-            "description" => $row["description"],
-            "discount_percent" => $row["discount_percent"],
-            "min_order_value" => 200000 // Cố định từ mô tả (có thể sửa nếu có cột min_order)
-        ];
-    }
+if (!$result) {
+    echo json_encode([
+        'error' => 'Query failed: ' . $conn->error,
+        'sql' => $query
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
-echo json_encode($vouchers);
-?>
+$vouchers = [];
+while ($row = $result->fetch_assoc()) {
+    $vouchers[] = $row;
+}
+
+echo json_encode($vouchers, JSON_UNESCAPED_UNICODE);

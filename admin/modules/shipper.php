@@ -1,7 +1,7 @@
 <?php
-session_start();
-include '../../config.php';
 
+include '../../config.php';
+include '../check_admin.php';
 // Lấy danh sách shipper
 $shipper_query = "SELECT * FROM shippers";
 $shippers = $conn->query($shipper_query);

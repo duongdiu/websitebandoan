@@ -16,5 +16,6 @@ if (!$conn) {
 mysqli_set_charset($conn, "utf8"); // Đảm bảo sử dụng UTF-8
 error_log("Kết nối CSDL thành công"); // Ghi log  
 
+mysqli_set_charset($conn, "utf8mb4");
 
 ?>

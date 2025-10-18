@@ -1,0 +1,54 @@
+=== INPUT PARSED ===
+
+
+=== INPUT PARSED ===
+
+
+=== RAW INPUT ===
+{
+  "event": "chat_message.created",
+  "data": {
+    "message": "xem menu"
+  }
+}
+
+
+=== INPUT PARSED ===
+Array
+(
+    [event] => chat_message.created
+    [data] => Array
+        (
+            [message] => xem menu
+        )
+
+)
+
+
+=== RAW INPUT ===
+
+
+=== INPUT PARSED ===
+
+
+=== RAW INPUT ===
+{
+  "event": "chat_message.created",
+  "data": {
+    "message": "khuyến mãi"
+  }
+}
+
+
+=== INPUT PARSED ===
+Array
+(
+    [event] => chat_message.created
+    [data] => Array
+        (
+            [message] => khuyến mãi
+        )
+
+)
+
+

@@ -1,10 +1,13 @@
-<?php
-header('Content-Type: application/json');
+<?php 
+header('Content-Type: application/json; charset=utf-8');
 
 $conn = new mysqli("localhost", "root", "", "food_ordering");
 if ($conn->connect_error) {
     die(json_encode(["error" => "Kết nối thất bại"]));
 }
+
+// Bảo đảm MySQL trả về tiếng Việt có dấu
+mysqli_set_charset($conn, "utf8mb4");
 
 if (isset($_GET['query'])) {
     $searchTerm = "%" . $_GET['query'] . "%";
@@ -16,7 +19,13 @@ if (isset($_GET['query'])) {
     
     $foods = [];
     while ($row = $result->fetch_assoc()) {
-        $foods[] = $row;
+        // Đảm bảo có đủ các key
+        $foods[] = [
+            "food_id" => (int)$row["food_id"],
+            "name"    => $row["name"],
+            "price"   => (int)$row["price"],
+            "image"   => $row["image"]
+        ];
     }
 
     echo json_encode($foods, JSON_UNESCAPED_UNICODE);

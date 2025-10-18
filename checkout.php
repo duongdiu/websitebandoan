@@ -1,155 +1,288 @@
-<?php  
-session_start();  
-include 'config.php'; // Kết nối CSDL  
+<?php 
+session_start();
+include 'config.php'; // Kết nối CSDL
 
-
-// Kiểm tra nếu chưa đăng nhập  
-if (!isset($_SESSION['user_id'])) {  
-    header('Location: login.php');  
-    exit();  
-}  
-
-$user_id = intval($_SESSION['user_id']);  
-
-// Lấy thông tin khách hàng từ CSDL  
-$sql = "SELECT * FROM users WHERE user_id = $user_id";  
-$result = mysqli_query($conn, $sql);  
-$user = mysqli_fetch_assoc($result);  
-if (!$user) {  
-    die("Lỗi: Không tìm thấy thông tin người dùng.");  
+// ====== Kiểm tra đăng nhập ======
+if (!isset($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit();
 }
 
-// Lấy giỏ hàng từ database  
-$cart_items = [];  
-$total_price = 0;  
+$user_id = intval($_SESSION['user_id']);
 
-if (isset($_GET['id'])) {  
-    $food_id = intval($_GET['id']);  
-    $sql_cart = "SELECT food_id, name, price, image FROM foods WHERE food_id = $food_id";  
-} else {  
-    $sql_cart = "SELECT c.food_id, c.quantity, f.name, f.price, f.image  
-                 FROM cart c   
-                 JOIN foods f ON c.food_id = f.food_id   
-                 WHERE c.user_id = $user_id";  
-}  
+// ====== Lấy thông tin khách hàng ======
+$sql = "SELECT * FROM users WHERE user_id = $user_id";
+$result = mysqli_query($conn, $sql);
+$user = mysqli_fetch_assoc($result);
 
-$result_cart = mysqli_query($conn, $sql_cart);  
+if (!$user) {
+    die("Lỗi: Không tìm thấy thông tin người dùng.");
+}
+// ====== Xử lý đặt ngay (bỏ qua giỏ hàng) ======
+if (isset($_GET['id']) && isset($_GET['quantity'])) {
+    $food_id = intval($_GET['id']);
+    $quantity = max(1, intval($_GET['quantity']));
 
-if (!$result_cart) {  
-    die("Lỗi truy vấn giỏ hàng: " . mysqli_error($conn));  
-}  
+    $sql_food = "SELECT f.food_id, f.name, f.price, f.image, p.discount_percent
+                 FROM foods f
+                 LEFT JOIN promotion_foods pf ON f.food_id = pf.food_id
+                 LEFT JOIN promotions p ON pf.promotion_id = p.id
+                     AND p.status = 'active'
+                     AND NOW() BETWEEN p.start_date AND p.end_date
+                 WHERE f.food_id = $food_id
+                 LIMIT 1";
+    $result_food = mysqli_query($conn, $sql_food);
+    $food = mysqli_fetch_assoc($result_food);
 
-while ($row = mysqli_fetch_assoc($result_cart)) {  
-    $row['quantity'] = isset($_GET['id']) ? 1 : $row['quantity'];  
-    $cart_items[] = $row;  
-    $total_price += $row['price'] * $row['quantity'];  
-}  
+    if ($food) {
+        $price = $food['price'];
+        $discounted_price = $price;
 
-// Xử lý đơn hàng khi khách hàng đặt  
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && !empty($cart_items)) {  
-    $name = mysqli_real_escape_string($conn, $_POST['name']);  
-    $phone = mysqli_real_escape_string($conn, $_POST['phone']);  
-    $address = mysqli_real_escape_string($conn, $_POST['address']);  
-    $payment_method = mysqli_real_escape_string($conn, $_POST['payment_method']);  
-    $note = mysqli_real_escape_string($conn, $_POST['note']);  
-    $voucher_code = $_POST['voucher_code'] ?? '';  
-
-    // Chuyển kiểu dữ liệu
-    // Lấy địa chỉ đầy đủ từ form  
-    $district = $_POST['district'] ?? '';  
-    $ward = $_POST['ward'] ?? '';  
-    $street_address = $_POST['street_address'] ?? '';  
-    $full_address = trim($street_address . ', ' . $ward . ', ' . $district);  
-    $shipping_fee = intval($_POST['shipping_fee']);
-
-    // Địa chỉ shop
-$total_price = (int)$_POST['total_price'];
-    $discount_amount = 0;  
-// Cập nhật tổng tiền sau giảm và cộng ship
-$final_total = max(0, $total_price - $discount_amount + $shipping_fee);
-    
-    // Kiểm tra và áp dụng mã giảm giá  
-    if (!empty($voucher_code)) {  
-        $voucher_code = mysqli_real_escape_string($conn, $voucher_code);  
-
-        // Truy vấn lấy thông tin mã giảm giá hợp lệ  
-        $voucher_query = "SELECT * FROM promotions  
-                          WHERE code = '$voucher_code'  
-                          AND status = 'active'  
-                          AND NOW() BETWEEN start_date AND end_date";  
-
-        $voucher_result = mysqli_query($conn, $voucher_query);  
-
-        if (!$voucher_result) {  
-            die("Lỗi SQL khi lấy mã giảm giá: " . mysqli_error($conn));  
-        }  
-
-        $voucher = mysqli_fetch_assoc($voucher_result);  
-
-        if ($voucher) {  
-            $discount_percent = floatval($voucher['discount_percent']);  
-
-            if ($total_price >= 200000) {  
-                $discount_amount = ($total_price * $discount_percent) / 100;  
-            } else {  
-                echo "<script>alert('Mã giảm giá chỉ áp dụng cho đơn hàng trên 200K!');</script>";  
-                $discount_amount = 0;  
-            }  
-        } else {  
-            echo "<script>alert('Mã giảm giá không hợp lệ hoặc đã hết hạn!');</script>";  
-            $discount_amount = 0;  
-        }
-    }  
-
-   
-    
-
-    // Bắt đầu lưu đơn hàng  
-    mysqli_begin_transaction($conn);  
-    try {  
-        $order_query = "INSERT INTO orders (user_id, fullname, phone, address, total_price, discount_amount, final_total, shipping_fee, payment_method, order_status, created_at)  
-                        VALUES ('$user_id', '$name', '$phone', '$full_address', '$total_price', $discount_amount, $final_total, $shipping_fee, '$payment_method', 'pending', NOW())";
-        if (!mysqli_query($conn, $order_query)) {
-            throw new Exception("Lỗi SQL: " . mysqli_error($conn));
-        }
-        $order_id = mysqli_insert_id($conn);
-        if (!$order_id) {
-            throw new Exception("Lỗi: Không tạo được đơn hàng.");
+        if (!empty($food['discount_percent']) && $food['discount_percent'] > 0) {
+            $discounted_price = $price * (1 - $food['discount_percent'] / 100);
         }
 
-        // Thêm chi tiết người đặt
-        $order_details_query = "INSERT INTO order_details (order_id, name, phone, address, payment_method, note)
-                                VALUES ('$order_id', '$name', '$phone', '$full_address', '$payment_method', '$note')";
-        mysqli_query($conn, $order_details_query);
-        // **Thêm từng món ăn vào order_items**
-        foreach ($cart_items as $item) {  
-            $food_id = intval($item['food_id']);  
-            $quantity = intval($item['quantity']);  
-            $price = floatval($item['price']);  
-            $subtotal = $quantity * $price;  
+        $food['quantity'] = $quantity;
+        $food['final_price'] = $discounted_price;
+        $food['subtotal'] = $discounted_price * $quantity;
 
-            $order_items_query = "INSERT INTO order_items (order_id, food_id, quantity, price, subtotal)   
-                                  VALUES ('$order_id', '$food_id', '$quantity', '$price', '$subtotal')";  
-            mysqli_query($conn, $order_items_query);  
-        }  
+        $cart_items[] = $food;
+        $total_price = $food['subtotal'];
+    }
+}
 
-        // **Xóa giỏ hàng nếu thanh toán COD**
-        if ($payment_method == "COD") {  
-            mysqli_query($conn, "DELETE FROM cart WHERE user_id = $user_id");  
-            mysqli_commit($conn);  
-            header("Location: order_success.php?order_id=" . urlencode($order_id));  
-            exit();  
-        } else if ($payment_method == "VNPAY") {  
-            mysqli_commit($conn);  
-            header("Location: vnpay_payment.php?final_total=" . urlencode($final_total) . "&order_id=" . urlencode($order_id));  
-            exit();    
-        }  
-    } catch (Exception $e) {  
-        mysqli_rollback($conn);  
-        die("Lỗi: " . $e->getMessage());  
-    }  
-}  
 
+// ====== Lấy sản phẩm từ giỏ hàng ======
+$cart_items = [];
+$total_price = 0;
+
+// ====== Xử lý đặt ngay ======
+if (isset($_GET['id']) && isset($_GET['quantity'])) {
+    $food_id = intval($_GET['id']);
+    $quantity = max(1, intval($_GET['quantity']));
+
+    $sql_food = "SELECT f.food_id, f.name, f.price, f.image, p.discount_percent
+                 FROM foods f
+                 LEFT JOIN promotion_foods pf ON f.food_id = pf.food_id
+                 LEFT JOIN promotions p ON pf.promotion_id = p.id
+                     AND p.status = 'active'
+                     AND NOW() BETWEEN p.start_date AND p.end_date
+                 WHERE f.food_id = $food_id
+                 LIMIT 1";
+    $result_food = mysqli_query($conn, $sql_food);
+    $food = mysqli_fetch_assoc($result_food);
+
+    if ($food) {
+    // Lấy số lượng tồn kho từ DB
+    $stock_query = "SELECT so_luong FROM foods WHERE food_id = $food_id LIMIT 1";
+    $stock_result = mysqli_query($conn, $stock_query);
+    $stock = mysqli_fetch_assoc($stock_result);
+
+    $so_luong = intval($stock['so_luong'] ?? 0);
+
+    // ❌ Nếu vượt kho thì dừng luôn
+    if ($quantity > $so_luong) {
+        echo "<script>alert('⚠ Số lượng vượt quá tồn kho! Chỉ còn {$so_luong} món.'); window.history.back();</script>";
+        exit();
+    }
+
+    // ✅ Tính giá
+    $price = $food['price'];
+    $discounted_price = $price;
+
+    if (!empty($food['discount_percent']) && $food['discount_percent'] > 0) {
+        $discounted_price = $price * (1 - $food['discount_percent'] / 100);
+    }
+
+    $food['quantity'] = $quantity;
+    $food['final_price'] = $discounted_price;
+    $food['subtotal'] = $discounted_price * $quantity;
+
+    $cart_items[] = $food;
+    $total_price = $food['subtotal'];
+}
+
+}
+// ====== Ngược lại: lấy từ giỏ hàng ======
+else {
+    $selected_ids = $_SESSION['selected_items'] ?? [];
+    $selected_ids = is_array($selected_ids) ? array_map('intval', $selected_ids) : [];
+
+    if (!empty($selected_ids)) {
+        $ids_str = implode(',', $selected_ids);
+
+        $sql_cart = "SELECT c.food_id, c.quantity, f.name, f.price, f.image, p.discount_percent
+                     FROM cart c
+                     JOIN foods f ON c.food_id = f.food_id
+                     LEFT JOIN promotion_foods pf ON c.food_id = pf.food_id
+                     LEFT JOIN promotions p ON pf.promotion_id = p.id
+                         AND p.status = 'active'
+                         AND NOW() BETWEEN p.start_date AND p.end_date
+                     WHERE c.user_id = $user_id AND c.food_id IN ($ids_str)";
+        $result_cart = mysqli_query($conn, $sql_cart);
+
+        while ($row = mysqli_fetch_assoc($result_cart)) {
+            $price = $row['price'];
+            $discounted_price = $price;
+
+            if (!empty($row['discount_percent']) && $row['discount_percent'] > 0) {
+                $discounted_price = $price * (1 - $row['discount_percent'] / 100);
+            }
+
+            $row['final_price'] = $discounted_price;
+            $row['subtotal'] = $discounted_price * $row['quantity'];
+
+            $cart_items[] = $row;
+            $total_price += $row['subtotal'];
+        }
+    }
+}
+
+// ====== Xử lý đặt hàng ======
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($cart_items)) {
+    // ====== Lấy dữ liệu từ form ======
+    $name = mysqli_real_escape_string($conn, $_POST['name']);
+    $phone = mysqli_real_escape_string($conn, $_POST['phone']);
+    $payment_method = mysqli_real_escape_string($conn, $_POST['payment_method']);
+    $note = mysqli_real_escape_string($conn, $_POST['note'] ?? '');
+    $voucher_code = mysqli_real_escape_string($conn, trim($_POST['voucher_code'] ?? ''));
+
+    // Địa chỉ giao hàng
+    $district = mysqli_real_escape_string($conn, $_POST['district'] ?? '');
+    $ward = mysqli_real_escape_string($conn, $_POST['ward'] ?? '');
+    $street_address = mysqli_real_escape_string($conn, $_POST['street_address'] ?? '');
+    $full_address = trim("$street_address, $ward, $district");
+
+    // Lấy phí ship từ form (client gửi lên)
+    $shipping_fee = isset($_POST['shipping_fee']) ? floatval($_POST['shipping_fee']) : 0.0;
+
+    // ====== Tính giảm giá từ voucher (server-side) ======
+    $discount_amount = 0.0;
+    if (!empty($voucher_code)) {
+        $voucher_query = "
+            SELECT discount_percent, min_order_amount
+            FROM promotions
+            WHERE code = '$voucher_code'
+              AND status = 'active'
+              AND apply_type = 'order'
+              AND NOW() BETWEEN start_date AND end_date
+            LIMIT 1
+        ";
+        $voucher_result = mysqli_query($conn, $voucher_query);
+
+        if (!$voucher_result) {
+            die("Lỗi truy vấn voucher: " . mysqli_error($conn));
+        }
+
+        $voucher = mysqli_fetch_assoc($voucher_result);
+        if ($voucher) {
+            $discount_percent = floatval($voucher['discount_percent']);
+            $min_order = floatval($voucher['min_order_amount']);
+
+            if ($total_price >= $min_order) {
+                $discount_amount = ($total_price * $discount_percent) / 100;
+            } else {
+                echo "<script>alert('Mã giảm giá chỉ áp dụng cho đơn từ " . number_format($min_order, 0, ',', '.') . "₫!'); window.history.back();</script>";
+                exit();
+            }
+        } else {
+            echo "<script>alert('Mã giảm giá không hợp lệ hoặc đã hết hạn!'); window.history.back();</script>";
+            exit();
+        }
+    }
+
+    // ====== Tính tổng cuối cùng ======
+    $final_total = max(0, $total_price - $discount_amount + $shipping_fee);
+
+    // Debug để kiểm tra server nhận đúng chưa
+  
+
+
+   // ====== Lưu vào CSDL ====== 
+mysqli_begin_transaction($conn);
+try {
+    // Xác định trạng thái ban đầu theo phương thức thanh toán
+    if ($payment_method === "cod") {
+        $status = "waiting"; // Chờ xử lý với COD
+    } else {
+        $status = "pending_payment"; // Online: chờ thanh toán thành công
+    }
+
+    // Lưu đơn hàng
+    $order_query = "
+    INSERT INTO orders 
+        (user_id, fullname, phone, address, total_price, discount_amount, payment_method, order_status, created_at, final_total, shipping_fee, note)
+    VALUES 
+        ('$user_id', '$name', '$phone', '$full_address', $total_price, $discount_amount, '$payment_method', '$status', NOW(), $final_total, $shipping_fee, '$note')
+";
+
+
+    if (!mysqli_query($conn, $order_query)) {
+        throw new Exception("Lỗi khi lưu đơn hàng: " . mysqli_error($conn) . " | Query: " . $order_query);
+    }
+
+    $order_id = mysqli_insert_id($conn);
+
+    // Lưu chi tiết món ăn
+    foreach ($cart_items as $item) {
+        $food_id = intval($item['food_id']);
+        $quantity = intval($item['quantity']);
+        $price = floatval($item['final_price']);
+        $subtotal = $quantity * $price;
+
+        $order_item_query = "
+            INSERT INTO order_items (order_id, food_id, quantity, price, subtotal)
+            VALUES ('$order_id', '$food_id', '$quantity', '$price', '$subtotal')
+        ";
+        if (!mysqli_query($conn, $order_item_query)) {
+            throw new Exception("Lỗi khi lưu chi tiết món ăn: " . mysqli_error($conn));
+        }
+
+        // ❌ Chỉ trừ kho ngay khi COD hoặc thanh toán online đã thành công
+        if ($payment_method === "cod") {
+            $update_stock_query = "
+                UPDATE foods 
+                SET so_luong = GREATEST(so_luong - $quantity, 0) 
+                WHERE food_id = $food_id
+            ";
+            if (!mysqli_query($conn, $update_stock_query)) {
+                throw new Exception("Lỗi khi cập nhật tồn kho: " . mysqli_error($conn));
+            }
+        }
+    }
+
+    // 🔔 Tạo thông báo cho admin
+    $admin_msg = "📦 Có đơn hàng mới (#$order_id) từ khách hàng $name";
+    $noti_query = $conn->prepare("INSERT INTO admin_notifications (order_id, message) VALUES (?, ?)");
+    $noti_query->bind_param("is", $order_id, $admin_msg);
+    $noti_query->execute();
+
+    // Xóa sản phẩm đã đặt khỏi giỏ
+    if (!empty($selected_ids)) {
+        $ids_str = implode(",", $selected_ids);
+        mysqli_query($conn, "DELETE FROM cart WHERE user_id = $user_id AND food_id IN ($ids_str)");
+    }
+    unset($_SESSION['selected_items']);
+
+    // Commit giao dịch
+    mysqli_commit($conn);
+
+    // Điều hướng theo phương thức thanh toán
+    if ($payment_method === "cod") {
+        header("Location: order_success.php?order_id=" . urlencode($order_id));
+    } elseif ($payment_method === "vnpay") {
+        header("Location: vnpay_payment.php?final_total=$final_total&order_id=$order_id");
+    } elseif ($payment_method === "zalopay") {
+        header("Location: zalopay_payment.php?final_total=$final_total&order_id=$order_id");
+    }
+
+    exit();
+
+} catch (Exception $e) {
+    mysqli_rollback($conn);
+    die("Lỗi: " . $e->getMessage());
+}
+} 
 ?>
 
 <!DOCTYPE html>
@@ -159,301 +292,210 @@ $final_total = max(0, $total_price - $discount_amount + $shipping_fee);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Thanh toán</title>
     <style>
-    body {  
-    font-family: 'Roboto', sans-serif;  
-    background-color: #f8f9fa;  
-    margin: 0;  
-    padding: 0;  
-    display: flex;  
-    justify-content: center;  
-    align-items: center;  
-    min-height: 100vh;  
-}  
+body { 
+  font-family: "Nunito", sans-serif;
+  background: #f9fafb;
+  color: #333;
+}
 
-.checkout-container {  
-    width: 90%;  
-    max-width: 500px;  
-    margin: 20px auto;  
-    padding: 30px;  
-    background-color: #fff;  
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);  
-    border-radius: 10px;  
-}  
+.checkout-container {
+  width: 90%;
+  max-width: 1100px;
+  margin: 40px auto;
+  background: #fff;
+  padding: 30px;
+  border-radius: 15px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+}
 
-.checkout-container h2 {  
-    text-align: center;  
-    margin-bottom: 20px;  
-    color: #343a40;  
-}  
+.checkout-container h2 {
+  text-align: center;
+  margin-bottom: 25px;
+  color: #2c3e50;
+}
 
-.checkout-container .empty-cart {  
-    text-align: center;  
-    color: #dc3545;  
-    font-size: 1.2em;  
-}  
+.checkout-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+}
 
-.checkout-container form {  
-    display: flex;  
-    flex-direction: column;  
-}  
+/* Cột trái và phải */
+.user-info, .cart-items {
+  background: #fdfdfd;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
 
-.user-info, .cart-items {  
-    margin-bottom: 20px;  
-    padding: 15px;  
-    border: 1px solid #ddd;  
-    border-radius: 5px;  
-}  
+.user-info h3, .cart-items h3 {
+  margin-bottom: 15px;
+  color: #16a085;
+  font-size: 1.2rem;
+}
+.user-info label, .cart-items label {
+  display: block;
+  margin-top: 10px;
+  font-weight: 700; /* In đậm hơn */
+  color: #222;      /* Cho màu chữ đậm rõ hơn */
+}
 
-.user-info label, .cart-items label {  
-    margin-bottom: 5px;  
-    display: block;  
-    font-weight: bold;  
-    color: #495057;  
-}  
 
-.user-info input[type="text"],  
-.user-info input[type="email"],  
-.user-info textarea,  
-.checkout-container select {  
-    width: 100%;  
-    padding: 10px;  
-    margin-bottom: 15px;  
-    border: 1px solid #ced4da;  
-    border-radius: 4px;  
-    box-sizing: border-box;  
-    font-size: 16px;  
-}  
+.user-info input, 
+.user-info select, 
+.user-info textarea, 
+.cart-items select, 
+.cart-items input, 
+.cart-items textarea {
+  width: 100%;
+  padding: 10px;
+  margin-top: 5px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  outline: none;
+  transition: border 0.3s;
+}
 
-.user-info input[type="text"]:focus,  
-.user-info input[type="email"]:focus,  
-.user-info textarea:focus,  
-.checkout-container select:focus {  
-    border-color: #80bdff;  
-    outline: 0;  
-    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);  
-}  
+.user-info input:focus,
+.user-info select:focus,
+.user-info textarea:focus,
+.cart-items input:focus,
+.cart-items select:focus,
+.cart-items textarea:focus {
+  border-color: #16a085;
+}
 
-.cart-items .cart-item {  
-    display: flex;  
-    align-items: center;  
-    margin-bottom: 8px;  
-    padding: 8px;  
-    border-bottom: 1px solid #eee;  
-    justify-content: space-between; /* Thêm thuộc tính này */  
-}  
+/* Voucher */
+.voucher-select {
+  display: flex;
+  gap: 10px;
+  margin-top: 5px;
+}
 
-.cart-items .cart-item:last-child {  
-    border-bottom: none;  
-}  
+.voucher-select input {
+  flex: 1;
+}
 
-.cart-items .cart-item img {  
-    width: 40px;  
-    height: 40px;  
-    margin-right: 8px;  
-    border-radius: 5px;  
-    object-fit: cover;  
-}  
+.voucher-select button {
+  background: #16a085;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 15px;
+  cursor: pointer;
+  transition: 0.3s;
+}
 
-.cart-items .cart-item span:first-child {  
-    flex-grow: 1;  
-}  
+.voucher-select button:hover {
+  background: #149174;
+}
 
-.cart-items .cart-item .item-name { /* Thêm class để dễ quản lý */  
-    font-size: 14px;  
-    color: #212529;  
-}  
+/* Giỏ hàng */
+.cart-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 15px;
+  border-bottom: 1px solid #eee;
+  padding-bottom: 10px;
+}
 
-.cart-items .cart-item .item-price { /* Thêm class để dễ quản lý */  
-    font-size: 14px;  
-    color: #212529;  
-}  
-.cart-items textarea {  
-    width: 100%;  
-    padding: 6px; /* Giảm padding */  
-    margin-top: 4px; /* Thêm margin để tạo khoảng cách */  
-    margin-bottom: 0; /* Loại bỏ margin bottom mặc định */  
-    border: 1px solid #ced4da;  
-    border-radius: 4px;  
-    box-sizing: border-box;  
-    font-size: 12px; /* Giảm kích thước font */  
-    resize: vertical;  
-}  
+.cart-item img {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 10px;
+}
 
-.total-price {  
-    font-size: 1.2em;  
-    font-weight: bold;  
-    text-align: right;  
-    color: #28a745;  
-    margin-bottom: 15px;  
-}  
+.cart-item span {
+  font-size: 0.95rem;
+}
 
-.checkout-container select {  
-    margin-bottom: 20px;  
-}  
+/* Tóm tắt giá */
+.total-price, .discount-price, .shipping-fee, .final-price {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0;
+  font-size: 0.95rem;
+}
 
-.checkout-container button[type="submit"] {  
-    background-color: #007bff;  
-    color: white;  
-    padding: 12px 20px;  
-    border: none;  
-    border-radius: 5px;  
-    cursor: pointer;  
-    font-size: 18px;  
-    transition: background-color 0.3s ease;  
-}  
+.final-price strong {
+  color: #e74c3c;
+  font-size: 1.1rem;
+}
 
-.checkout-container button[type="submit"]:hover {  
-    background-color: #0056b3;  
-}  
+/* Nút đặt hàng */
+button[type="submit"], .btn-submit {
+  width: 100%;
+  background: #e67e22;
+  color: white;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-top: 15px;
+  font-size: 1rem;
+  transition: 0.3s;
+}
 
-/* Responsive Design */  
-@media (max-width: 500px) {  
-    .checkout-container {  
-        padding: 20px;  
-    }  
+button[type="submit"]:hover, .btn-submit:hover {
+  background: #d35400;
+}
 
-    .cart-items .cart-item {  
-        flex-direction: column;  
-        align-items: flex-start;  
-    }  
-
-    .cart-items .cart-item img {  
-        margin-bottom: 10px;  
-    }  
-
-    .cart-items .cart-item span:first-child {  
-        margin-bottom: 5px;  
-    }  
-
-    .total-price {  
-        text-align: left;  
-    }  
-}  
+/* Modal Voucher */
 .modal {
-    display: none;
-    position: fixed;
-    z-index: 1000;
-    left: 0;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    background-color: rgba(0, 0, 0, 0.4);
+  display: none;
+  position: fixed;
+  z-index: 10;
+  left: 0; top: 0;
+  width: 100%; height: 100%;
+  background: rgba(0, 0, 0, 0.4);
 }
 
 .modal-content {
-    background-color: white;
+  background: #fff;
+  width: 400px;
+  max-width: 90%;
+  margin: 10% auto;
+  padding: 20px;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.modal-content .close {
+  float: right;
+  cursor: pointer;
+  color: #555;
+  font-size: 22px;
+}
+
+.modal-content h3 {
+  margin-bottom: 15px;
+  color: #16a085;
+}
+
+/* Responsive cho mobile */
+@media (max-width: 768px) {
+  .checkout-form {
+    grid-template-columns: 1fr;
+  }
+
+  .checkout-container {
     padding: 20px;
-    border-radius: 8px;
-    max-width: 500px;
-    margin: 10% auto;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
-}
-
-.close {
-    float: right;
-    font-size: 22px;
-    cursor: pointer;
-}
-
-.voucher-item {
-    padding: 10px;
-    border: 1px solid #ddd;
-    margin: 5px 0;
-    cursor: pointer;
-    background: #f9f9f9;
-    transition: 0.3s;
-}
-
-.voucher-item:hover {
-    background: #d4edda;
-}
-.voucher-section {
-    border: 2px solid #ddd;
-    padding: 10px;
-    border-radius: 8px;
-    background-color: #f9f9f9;
-    width: fit-content;
-}
-
-.voucher-section input {
-    padding: 5px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-}
-
-.voucher-section button {
-    background-color:rgb(197, 80, 17);
-    color: white;
-    padding: 5px 10px;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-}
-
-.voucher-section button:hover {
-    background-color:rgb(188, 68, 68);
-}
-
-.total-price {
-    font-size: 16px;
-    font-weight: bold;
-   
-}
-
-.discount-price,
-.shipping-fee,
-.final-price {
-    display: flex;
-    justify-content: flex-end; /* đẩy nội dung sang phải */
-    gap: 8px;
-    padding: 6px 0;
-    font-size: 16px;
-}
-
-/* Giảm giá và phí ship */
-.discount-price span,
-.shipping-fee span {
-    color: #dc3545;
-    font-weight: bold;
-}
-
-/* Thành tiền */
-.final-price {
-    font-size: 18px;
-    font-weight: bold;
-    border-top: 1px solid #ddd;
-    margin-top: 10px;
-    padding-top: 10px;
-    color: #d10024;
-}
-
-
-button[type="submit"] {
-    width: 100%;
-    padding: 12px;
-    background-color: #28a745; /* xanh lá */
-    color: #fff;
-    font-size: 16px;
-    font-weight: bold;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background-color 0.3s ease;
-}
-
-button[type="submit"]:hover {
-    background-color: #218838;
+  }
 }
 
     </style>
 </head>
 <body>
+    
     <div class="checkout-container">
         <h2>Thông tin đặt hàng</h2>
         <?php if (empty($cart_items)) : ?>
             <p class="empty-cart">Giỏ hàng của bạn đang trống!</p>
         <?php else : ?>
-            <form method="POST">
+            <form method="POST" class="checkout-form">
+
             <div class="user-info">
             <label>Họ và tên:</label>
                 <input type="text" name="name" value="<?php echo htmlspecialchars($user['name']); ?>" required>
@@ -465,14 +507,18 @@ button[type="submit"]:hover {
                 <!-- Quận/Huyện -->  
             <label for="district">Quận/Huyện:</label>  
             <select id="district" name="district" required>  
-                <option value="">--Chọn Quận/Huyện--</option>  
-                <?php  
-                $districts = ['Ba Đình', 'Hoàn Kiếm', 'Hai Bà Trưng', 'Đống Đa', 'Cầu Giấy', 'Thanh Xuân', 'Hoàng Mai', 'Long Biên', 'Tây Hồ', 'Bắc Từ Liêm', 'Nam Từ Liêm', 'Sơn Tây', 'Ba Vì', 'Chương Mỹ', 'Thanh Oai', 'Thường Tín', 'Phú Xuyên', 'Ứng Hòa', 'Mỹ Đức', 'Đan Phượng', 'Hoài Đức'];  
-                foreach ($districts as $district) {  
-                    echo "<option value=\"{$district}\">{$district}</option>";  
-                }  
-                ?>  
-            </select>  
+  <option value="">--Chọn Quận--</option>  
+  <?php  
+  $districts = [
+    'Ba Đình', 'Hoàn Kiếm', 'Hai Bà Trưng', 'Đống Đa',
+    'Cầu Giấy', 'Thanh Xuân', 'Hoàng Mai', 'Long Biên',
+    'Tây Hồ', 'Bắc Từ Liêm', 'Nam Từ Liêm'
+  ];  
+  foreach ($districts as $district) {  
+      echo "<option value=\"{$district}\">{$district}</option>";  
+  }  
+  ?>  
+</select>
             
             <!-- Phường/Xã -->  
             <label for="ward">Phường/Xã:</label>  
@@ -485,24 +531,36 @@ button[type="submit"]:hover {
             <input type="text" id="street_address" name="street_address" placeholder="Nhập địa chỉ (số nhà, tên đường)..." required>  
         </div>  
                 <div class="cart-items">
-                <label>Thông tin giỏ hàng</label>
-                <?php foreach ($cart_items as $item) : ?>
-                    <div class="cart-item">
-                    <img src="images/<?php echo htmlspecialchars($item['image']); ?>" alt="<?php echo htmlspecialchars($item['name']); ?>" onerror="this.onerror=null; this.src='images/default.jpg';">
-                        <span><?php echo htmlspecialchars($item['name']); ?> (x<?php echo $item['quantity']; ?>)</span>
-                        <span><?php echo number_format($item['price'] * $item['quantity'], 0, ',', '.'); ?> đ</span>
-                    </div>
-                    
-                <?php endforeach; ?>
+                <label>Sản phẩm</label>
+               <?php foreach ($cart_items as $item) : ?>
+    <div class="cart-item">
+        <img src="images/<?php echo htmlspecialchars($item['image']); ?>" 
+             alt="<?php echo htmlspecialchars($item['name']); ?>" 
+             onerror="this.onerror=null; this.src='images/default.jpg';">
+
+        <span><?php echo htmlspecialchars($item['name']); ?> (x<?php echo $item['quantity']; ?>)</span>
+
+        <?php if (!empty($item['discount_percent']) && $item['discount_percent'] > 0): ?>
+            <span>
+                <del><?php echo number_format($item['price'] * $item['quantity'], 0, ',', '.'); ?>₫</del>
+                <strong><?php echo number_format($item['subtotal'], 0, ',', '.'); ?>₫</strong>
+            </span>
+        <?php else: ?>
+            <span><?php echo number_format($item['subtotal'], 0, ',', '.'); ?>₫</span>
+        <?php endif; ?>
+    </div>
+<?php endforeach; ?>
+
+
                 
                 <label>Ghi chú:</label>
                 <textarea name="note" placeholder="Nhập ghi chú nếu có..."></textarea>
                 <!-- Ô nhập mã giảm giá -->
 <label>Mã giảm giá:</label>
-<input type="text" id="voucherCode" name="voucher_code" readonly placeholder="Chọn mã giảm giá">
-
-<!-- Nút mở danh sách khuyến mãi -->
-<button type="button" id="openVoucherModal" class="btn btn-success">Chọn Voucher</button>
+<div class="voucher-select">
+  <input type="text" id="voucherCode" name="voucher_code" readonly placeholder="Chọn mã giảm giá">
+  <button type="button" id="openVoucherModal">Chọn Voucher</button>
+</div>
 
 <!-- Popup hiển thị danh sách khuyến mãi -->
 <div id="voucherModal" class="modal">
@@ -517,10 +575,12 @@ button[type="submit"]:hover {
 <input type="hidden" name="shipping_fee" id="shipping_fee_input" value="0">
 <input type="hidden" name="total_price" id="totalPriceInput" value="<?php echo $total_price; ?>">
 <input type="hidden" id="baseTotal" data-total="<?php echo $total_price; ?>">
+<input type="hidden" name="final_total" id="finalTotalInput" value="0">
+
 <div class="total-price">Tổng tiền: <span id="totalOrderValue"><?php echo number_format($total_price, 0, ',', '.'); ?>₫</span></div>
 <!-- Hiển thị thông tin thanh toán -->
 <div class="discount-price">
-    Giảm giá: <span id="discountAmount">0₫</span>
+    Giảm giá voucher: <span id="discountAmount">0₫</span>
 </div>
 <div class="shipping-fee">
     Phí ship: <span id="shippingFee">0₫</span>
@@ -529,58 +589,112 @@ button[type="submit"]:hover {
     <strong>Thành tiền: <span id="finalTotal"><?php echo number_format($total_price, 0, ',', '.'); ?>₫</span></strong>
 </div>
 
+
             <label>Phương thức thanh toán:</label>
 <select name="payment_method" required>
 <option value="" selected>-- Chọn phương thức thanh toán --</option>
-    <option value="COD">Thanh toán khi nhận hàng</option>
-    <option value="VNPAY">Chuyển khoản qua VNPAY</option>
+    <option value="cod">Thanh toán khi nhận hàng</option>
+<option value="vnpay">Chuyển khoản qua VNPAY</option>
+<option value="zalopay">Thanh toán qua ZaloPay</option>
+
 </select>
 <button type="submit">Đặt hàng</button>
             </form>
         <?php endif; ?>
     </div>
     <script>
-// Mở modal và hiển thị danh sách mã giảm giá
-document.getElementById("openVoucherModal").addEventListener("click", function () {
-    fetch("get_vouchers.php?total=" + getTotalOrderValue())
-        .then(response => response.json())
-        .then(data => {
-            let voucherList = document.getElementById("voucherList");
-            voucherList.innerHTML = "";
-            data.forEach(voucher => {
-                let li = document.createElement("li");
-                li.innerHTML = `<strong>${voucher.code}</strong> - Giảm ${voucher.discount_percent ? voucher.discount_percent + '%' : voucher.discount_amount.toLocaleString('vi-VN') + '₫'} 
-                (Tối thiểu ${voucher.min_order_value.toLocaleString('vi-VN')}₫)`;
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.querySelector('form');
 
-                li.addEventListener("click", function () {
-                    let totalOrder = getTotalOrderValue();
-                    if (totalOrder < voucher.min_order_value) {
-                        alert("Đơn hàng chưa đủ điều kiện áp dụng mã này!");
-                        return;
-                    }
+    form.addEventListener('submit', function (e) {
+        // Lấy dữ liệu từ giao diện
+        const shippingFee = parseFloat(document.getElementById('shippingFee').innerText.replace(/[^\d]/g, '')) || 0;
+        const discountAmount = parseFloat(document.getElementById('discountAmount').innerText.replace(/[^\d]/g, '')) || 0;
+        const finalTotal = parseFloat(document.getElementById('finalTotal').innerText.replace(/[^\d]/g, '')) || 0;
 
-                    document.getElementById("voucherCode").value = voucher.code;
-                    applyVoucherDiscount(voucher);
-                    document.getElementById("voucherModal").style.display = "none";
-                });
+        // Cập nhật vào input hidden
+        document.getElementById('shipping_fee_input').value = shippingFee;
+        document.getElementById('discountInput').value = discountAmount;
+        document.getElementById('finalTotalInput').value = finalTotal;
 
-                voucherList.appendChild(li);
-            });
+        console.log("=== DEBUG BEFORE SUBMIT ===");
+        console.log({
+            shippingFee: shippingFee,
+            discountAmount: discountAmount,
+            finalTotal: finalTotal
         });
+    });
+});
+</script>
 
-    document.getElementById("voucherModal").style.display = "block";
+   <script>
+document.getElementById("openVoucherModal").addEventListener("click", function () {
+    let subtotal = getTotalOrderValue();
+
+    fetch("get_vouchers.php")
+        .then(res => res.json())
+        .then(data => {
+            console.log("Voucher data:", data); // debug
+
+            let html = "";
+            if (data.length > 0) {
+                data.forEach(v => {
+                    let disabled = subtotal < v.min_order_amount;
+                    html += `
+                        <div class="voucher-item ${disabled ? 'disabled' : ''}" 
+                             ${disabled ? '' : `onclick="selectVoucher(${v.id}, '${v.code}', ${v.discount_percent}, ${subtotal})"`}>
+                            <strong>${v.title || v.code}</strong><br>
+                            Giảm: ${v.discount_percent}%<br>
+                            Đơn tối thiểu: ${parseInt(v.min_order_amount).toLocaleString('vi-VN')}₫<br>
+                            HSD: ${v.start_date} - ${v.end_date}
+                        </div>`;
+                });
+            } else {
+                html = "<p>Không có voucher khả dụng.</p>";
+            }
+            document.getElementById("voucherList").innerHTML = html;
+            document.getElementById("voucherModal").style.display = "block";
+        });
 });
 
-// Đóng modal khi click dấu X hoặc vùng ngoài
-document.querySelector(".close").addEventListener("click", function () {
+// Đóng modal
+document.querySelector("#voucherModal .close").addEventListener("click", function () {
     document.getElementById("voucherModal").style.display = "none";
 });
-window.onclick = function (event) {
+window.onclick = function (e) {
     let modal = document.getElementById("voucherModal");
-    if (event.target === modal) {
-        modal.style.display = "none";
-    }
+    if (e.target === modal) modal.style.display = "none";
 };
+
+function selectVoucher(id, code, discount_percent, subtotal) { 
+    let shippingFee = getShippingFee(); // Lấy phí ship hiện tại từ input
+    let discountAmount = Math.floor(subtotal * discount_percent / 100);
+    let finalTotal = subtotal - discountAmount + shippingFee;
+
+    // Gán voucher code
+    document.getElementById("voucherCode").value = code;
+
+    // Hiển thị
+    document.getElementById("discountAmount").innerText = "- " + discountAmount.toLocaleString("vi-VN") + "₫";
+    document.getElementById("shippingFee").innerText = shippingFee.toLocaleString("vi-VN") + "₫";
+    document.getElementById("finalTotal").innerText = finalTotal.toLocaleString("vi-VN") + "₫";
+
+    // Lưu dữ liệu vào hidden input
+    document.getElementById("discountInput").value = discountAmount;
+    document.getElementById("totalPriceInput").value = subtotal;
+    document.getElementById("shipping_fee_input").value = shippingFee;
+
+    // 🔹 Thêm dòng này
+    document.getElementById("finalTotalInput").value = finalTotal;
+
+    // Đóng modal
+    document.getElementById("voucherModal").style.display = "none";
+}
+
+
+
+
+
 
 // Trả về tổng tiền đơn hàng gốc (chưa áp dụng giảm giá)
 function getTotalOrderValue() {
@@ -625,24 +739,75 @@ document.querySelector("form").addEventListener("submit", function () {
 
 <!-- Load danh sách phường -->
 <script>
-document.getElementById('district').addEventListener('change', function() {
-    const district = this.value;
-    const wardSelect = document.getElementById('ward');
-    wardSelect.innerHTML = '<option value="">--Chọn Phường/Xã--</option>';
+    // Dữ liệu mẫu
+    // ✅ Dữ liệu đầy đủ phường/xã của 21 quận, huyện Hà Nội (cập nhật 2025)
+const wards = {
+  "Ba Đình": [
+    "Phúc Xá", "Trúc Bạch", "Vĩnh Phúc", "Cống Vị", "Ngọc Hà",
+    "Điện Biên", "Kim Mã", "Ngọc Khánh", "Liễu Giai", "Giảng Võ", "Thành Công"
+  ],
+  "Hoàn Kiếm": [
+    "Chương Dương", "Cửa Đông", "Cửa Nam", "Đồng Xuân", "Hàng Bạc",
+    "Hàng Bài", "Hàng Bông", "Hàng Buồm", "Hàng Đào", "Hàng Gai",
+    "Hàng Mã", "Hàng Trống", "Lý Thái Tổ", "Phan Chu Trinh", "Phúc Tân", "Trần Hưng Đạo"
+  ],
+  "Hai Bà Trưng": [
+    "Bách Khoa", "Bạch Đằng", "Bạch Mai", "Cầu Dền", "Đống Mác",
+    "Đồng Nhân", "Đồng Tâm", "Lê Đại Hành", "Minh Khai", "Ngô Thì Nhậm",
+    "Nguyễn Du", "Phạm Đình Hổ", "Phố Huế", "Quỳnh Lôi", "Quỳnh Mai", "Thanh Lương", "Thanh Nhàn", "Trương Định", "Vĩnh Tuy"
+  ],
+  "Đống Đa": [
+    "Cát Linh", "Hàng Bột", "Khâm Thiên", "Khương Thượng", "Kim Liên",
+    "Láng Hạ", "Láng Thượng", "Nam Đồng", "Ngã Tư Sở", "Ô Chợ Dừa",
+    "Phương Liên", "Phương Mai", "Quang Trung", "Quốc Tử Giám", "Thịnh Quang",
+    "Thổ Quan", "Trung Liệt", "Trung Phụng", "Trung Tự", "Văn Chương", "Văn Miếu"
+  ],
+  "Cầu Giấy": [
+    "Dịch Vọng", "Dịch Vọng Hậu", "Mai Dịch", "Nghĩa Đô",
+    "Nghĩa Tân", "Quan Hoa", "Trung Hòa", "Yên Hòa"
+  ],
+  "Thanh Xuân": [
+    "Hạ Đình", "Khương Đình", "Khương Mai", "Khương Trung", "Kim Giang",
+    "Nhân Chính", "Phương Liệt", "Thanh Xuân Bắc", "Thanh Xuân Nam", "Thanh Xuân Trung"
+  ],
+  "Hoàng Mai": [
+    "Đại Kim", "Định Công", "Giáp Bát", "Hoàng Liệt", "Hoàng Văn Thụ",
+    "Lĩnh Nam", "Mai Động", "Tân Mai", "Thanh Trì", "Thịnh Liệt", "Trần Phú", "Tương Mai", "Vĩnh Hưng", "Yên Sở"
+  ],
+  "Long Biên": [
+    "Bồ Đề", "Cự Khối", "Gia Thụy", "Giang Biên", "Ngọc Lâm",
+    "Ngọc Thụy", "Phúc Đồng", "Phúc Lợi", "Sài Đồng", "Thạch Bàn", "Thượng Thanh", "Việt Hưng"
+  ],
+  "Tây Hồ": [
+    "Bưởi", "Nhật Tân", "Phú Thượng", "Quảng An",
+    "Thụy Khuê", "Tứ Liên", "Xuân La", "Yên Phụ"
+  ],
+  "Bắc Từ Liêm": [
+    "Cổ Nhuế 1", "Cổ Nhuế 2", "Đông Ngạc", "Đức Thắng", "Liên Mạc",
+    "Minh Khai", "Phú Diễn", "Phúc Diễn", "Tây Tựu", "Thụy Phương", "Thượng Cát", "Xuân Đỉnh", "Xuân Tảo"
+  ],
+  "Nam Từ Liêm": [
+    "Cầu Diễn", "Đại Mỗ", "Mễ Trì", "Mỹ Đình 1", "Mỹ Đình 2",
+    "Phú Đô", "Phương Canh", "Tây Mỗ", "Trung Văn"
+  ],
+ 
+};
 
-    if (district) {
-        fetch('load_wards.php?district=' + encodeURIComponent(district))
-            .then(response => response.json())
-            .then(data => {
-                data.forEach(function(ward) {
-                    const option = document.createElement('option');
-                    option.value = ward;
-                    option.textContent = ward;
-                    wardSelect.appendChild(option);
-                });
+
+    document.getElementById("district").addEventListener("change", function() {
+        let district = this.value;
+        let wardSelect = document.getElementById("ward");
+        wardSelect.innerHTML = '<option value="">--Chọn Phường/Xã--</option>'; // reset
+
+        if (wards[district]) {
+            wards[district].forEach(function(ward) {
+                let option = document.createElement("option");
+                option.value = ward;
+                option.textContent = ward;
+                wardSelect.appendChild(option);
             });
-    }
-});
+        }
+    });
 </script>
 
 <!-- Tự động tính phí vận chuyển -->
@@ -671,19 +836,45 @@ document.addEventListener("DOMContentLoaded", function () {
         })
         .then(res => res.json())
         .then(data => {
-            if (data.success) {
-                const baseTotal = parseInt(document.getElementById('baseTotal').dataset.total, 10);
-                const discount = parseInt(document.getElementById('discountInput').value) || 0;
-                const final = baseTotal - discount + data.fee;
+    if (data.success) {
+        const baseTotal = parseInt(document.getElementById('baseTotal').dataset.total, 10);
+        const discount = parseInt(document.getElementById('discountInput').value) || 0;
+        const final = baseTotal - discount + data.fee;
 
-                document.getElementById('shippingFee').innerText = data.fee.toLocaleString('vi-VN') + '₫';
-                document.getElementById('finalTotal').innerText = final.toLocaleString('vi-VN') + '₫';
-                document.getElementById('shipping_fee_input').value = data.fee;
-            } else {
-                alert(data.message || 'Lỗi khi tính phí vận chuyển.');
-            }
-        })
+        document.getElementById('shippingFee').innerText = data.fee.toLocaleString('vi-VN') + '₫';
+        document.getElementById('finalTotal').innerText = final.toLocaleString('vi-VN') + '₫';
+        
+        // Cập nhật input hidden
+        document.getElementById('shipping_fee_input').value = data.fee;
+        document.getElementById('finalTotalInput').value = final; // 🔹 Thêm dòng này
+    } else {
+        alert(data.message || 'Lỗi khi tính phí vận chuyển.');
+    }
+})
+
         .catch(() => alert("Không thể kết nối máy chủ."));
     }
 });
+document.querySelector("form").addEventListener("submit", function (e) {
+    const shippingField = document.getElementById("shipping_fee_input");
+    const discountField = document.getElementById("discountInput");
+    const totalPriceField = document.getElementById("totalPriceInput");
+    const finalTotalField = document.getElementById("finalTotalInput");
+
+    console.log("=== Debug trước khi submit ===");
+    console.log("Phí ship:", shippingField.value);
+    console.log("Giảm giá:", discountField.value);
+    console.log("Tổng tiền gốc:", totalPriceField.value);
+    console.log("Thành tiền (final):", finalTotalField.value);
+
+    if (!shippingField.value || isNaN(parseInt(shippingField.value))) {
+        console.warn("Phí ship chưa hợp lệ, đặt về 0");
+        shippingField.value = "0";
+    }
+});
+
+
+
 </script>
+</body>
+</html>

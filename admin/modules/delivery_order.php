@@ -1,45 +1,78 @@
-<?php
+<?php  
 session_start();
-include '../../config.php'; // Kết nối CSDL
+include '../../config.php';
 
-// Thêm đơn hàng có trạng thái "shipped" vào delivery_order nếu chưa có
-$fetch_shipped_orders = "SELECT * FROM orders WHERE order_status = 'shipped'";
-$shipped_result = $conn->query($fetch_shipped_orders);
+// --- Đồng bộ orders đang processing hoặc shipped vào delivery_order ---
+$sync_orders = $conn->query("
+    SELECT o.order_id, o.fullname, o.phone, o.address, o.final_total, o.order_status
+    FROM orders o
+    LEFT JOIN delivery_order d ON o.order_id = d.order_id
+    WHERE o.order_status IN ('processing', 'shipped') AND d.order_id IS NULL
+");
 
-while ($row = $shipped_result->fetch_assoc()) {
-    $order_id = $row['order_id'];
-    $user_id = $row['user_id'];
-    $fullname = $row['fullname'];
-    $phone = $row['phone'];
-    $address = $row['address'];
-    $total_price = $row['total_price'];
-    $created_at = $row['created_at'];
+while ($order = $sync_orders->fetch_assoc()) {
+    $order_id = (int)$order['order_id'];
+    $fullname = $conn->real_escape_string($order['fullname']);
+    $phone    = $conn->real_escape_string($order['phone']);
+    $address  = $conn->real_escape_string($order['address']);
+    $total    = (int)$order['final_total'];
+    $status   = 'delivering'; // mapping tất cả sang delivering trong delivery_order
 
-    // Kiểm tra xem đơn hàng này đã có trong bảng delivery_order chưa
-    $check_existing = "SELECT * FROM delivery_order WHERE order_id = '$order_id'";
-    $existing_result = $conn->query($check_existing);
-
-    if ($existing_result->num_rows == 0) {
-        // Nếu chưa có, chèn vào bảng delivery_order
-        $insert_delivery = "INSERT INTO delivery_order (order_id, user_id, fullname, phone, address, total_price, status, created_at) 
-                            VALUES ('$order_id', '$user_id', '$fullname', '$phone', '$address', '$total_price', 'delivering', '$created_at')";
-        $conn->query($insert_delivery);
-    }
+    $conn->query("
+        INSERT INTO delivery_order (order_id, fullname, phone, address, total_price, status, created_at)
+        VALUES ($order_id, '$fullname', '$phone', '$address', $total, '$status', NOW())
+    ");
 }
 
-// Lấy danh sách đơn hàng cần giao (kèm theo shipper nếu có)
-$query = "SELECT d.*, s.name as shipper_name, s.phone as shipper_phone
-          FROM delivery_order d
-          LEFT JOIN shippers s ON d.shipper_id = s.id
-          WHERE d.status = 'delivering'";
-$result = $conn->query($query);
+// --- Xử lý phân trang ---
+$limit = 5; 
+$page_delivering = isset($_GET['page_delivering']) ? (int)$_GET['page_delivering'] : 1;
+$page_delivered  = isset($_GET['page_delivered']) ? (int)$_GET['page_delivered'] : 1;
 
-// Lấy danh sách shipper để gán cho đơn hàng
+$offset_delivering = ($page_delivering - 1) * $limit;
+$offset_delivered  = ($page_delivered - 1) * $limit;
+
+// Đơn đang giao
+$total_delivering = $conn->query("SELECT COUNT(*) as total FROM delivery_order WHERE status = 'delivering'")->fetch_assoc()['total'];
+$result_delivering = $conn->query("
+    SELECT d.*, s.name as shipper_name, s.phone as shipper_phone
+    FROM delivery_order d
+    LEFT JOIN shippers s ON d.shipper_id = s.id
+    WHERE d.status = 'delivering'
+    ORDER BY d.id DESC
+    LIMIT $limit OFFSET $offset_delivering
+");
+
+// Đơn đã giao
+$total_delivered = $conn->query("SELECT COUNT(*) as total FROM delivery_order WHERE status = 'delivered'")->fetch_assoc()['total'];
+$result_delivered = $conn->query("
+    SELECT d.*, s.name as shipper_name, s.phone as shipper_phone
+    FROM delivery_order d
+    LEFT JOIN shippers s ON d.shipper_id = s.id
+    WHERE d.status = 'delivered'
+    ORDER BY d.id DESC
+    LIMIT $limit OFFSET $offset_delivered
+");
+
+// Shipper
 $shippers_query = "SELECT * FROM shippers WHERE status = 'active'";
 $shippers_result = $conn->query($shippers_query);
 $shippers = [];
 while ($shipper = $shippers_result->fetch_assoc()) {
     $shippers[] = $shipper;
+}
+
+// Hàm render phân trang
+function renderPagination($total, $limit, $currentPage, $paramName) {
+    $pages = ceil($total / $limit);
+    if ($pages <= 1) return '';
+    $html = '<div class="pagination">';
+    for ($i = 1; $i <= $pages; $i++) {
+        $active = ($i == $currentPage) ? 'active' : '';
+        $html .= "<a class='$active' href='?{$paramName}=$i'>$i</a>";
+    }
+    $html .= '</div>';
+    return $html;
 }
 ?>
 
@@ -47,136 +80,123 @@ while ($shipper = $shippers_result->fetch_assoc()) {
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Quản lý giao hàng</title>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #f4f4f4;
-            margin: 20px;
-            text-align: center;
-        }
-        h2 {  
-    color: #333;  
-    font-weight: bold; /* Hoặc có thể sử dụng font-weight: 700; */  
-}  
-        table {
-            width: 90%;
-            margin: 20px auto;
-            border-collapse: collapse;
-            background: white;
-            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-            border-radius: 8px;
-            overflow: hidden;
-        }
-        th, td {
-            padding: 12px;
-            border-bottom: 1px solid #ddd;
-            text-align: left;
-        }
-        th {
-            background-color:rgb(219, 79, 28);
-            color: white;
-        }
-        tr:hover {
-            background-color: #f1f1f1;
-        }
-        button {
-            padding: 8px 12px;
-            border: none;
-            background-color: #28a745;
-            color: white;
-            font-weight: bold;
-            cursor: pointer;
-            border-radius: 5px;
-        }
-        button:hover {
-            background-color: #218838;
-        }
-        select {
-            padding: 6px;
-            border-radius: 5px;
-        }
+        body { font-family: Arial, sans-serif; background: #f9f9f9; margin: 20px; }
+        h2 { text-align: center; color: #343a40; margin-bottom: 20px; font-weight: bold; }
+        table { width: 95%; margin: 20px auto; border-collapse: collapse; background: #fff; border: 1px solid #000; border-radius: 10px; overflow: hidden; }
+        th, td { padding: 10px; border: 1px solid #000; text-align: left; }
+        th { background: #db4f1c; color: #fff; }
+        tr:hover { background: #f1f1f1; }
+
+        .btn { padding: 6px 12px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: #fff; }
+        .btn-assign { background: #007bff; }
+        .btn-assign:hover { background: #0056b3; }
+        .btn-complete { background: #28a745; }
+        .btn-complete:hover { background: #218838; }
+
+        .status { font-weight: bold; }
+        .status.delivering { color: #2196f3; }
+        .status.delivered { color: #4caf50; }
+
+        .pagination { margin: 15px auto; text-align: center; justify-content: center;}
+        .pagination a { display: inline-block; margin: 0 5px; padding: 6px 12px; border: 1px solid #000; border-radius: 5px; text-decoration: none; color: #000; background: #fff; }
+        .pagination a.active { background: #db4f1c; color: #fff; border-color: #db4f1c; }
+        .pagination a:hover { background: #f1f1f1; }
     </style>
 </head>
 <body>
-    <h2>Danh sách đơn hàng cần giao</h2>
-    <table>
-        <tr>
-            <th>Mã đơn</th>
-            <th>Tên khách hàng</th>
-            <th>Số điện thoại</th>
-            <th>Địa chỉ</th>
-            <th>Trạng thái</th>
-            <th>Shipper</th>
-            <th>Hành động</th>
-        </tr>
-        <?php while ($row = $result->fetch_assoc()) { ?>
-            <tr id="order_<?php echo $row['order_id']; ?>">
-                <td><?php echo 'ĐH'.$row['order_id']; ?></td>
-                <td><?php echo $row['fullname']; ?></td>
-                <td><?php echo $row['phone']; ?></td>
-                <td><?php echo $row['address']; ?></td>
 
-                <?php
-                $status_mapping = [
-                    'pending'    => 'Chờ xử lý',
-                    'delivering' => 'Đang giao hàng',
-                    'delivered'  => 'Hoàn thành'
-                ];
-                ?>
-                <td><?php echo $status_mapping[$row['status']] ?? 'Không xác định'; ?></td>
+<h2>🚚 DANH SÁCH ĐƠN HÀNG CẦN GIAO</h2>
+<table>
+    <tr>
+        <th>Mã đơn</th><th>Khách hàng</th><th>Điện thoại</th><th>Địa chỉ</th>
+        <th>Tổng tiền</th><th>Trạng thái</th><th>Shipper</th><th>Hành động</th>
+    </tr>
+    <?php while ($row = $result_delivering->fetch_assoc()) { ?>
+    <tr id="order_<?php echo $row['order_id']; ?>">
+        <td>ĐH<?php echo $row['order_id']; ?></td>
+        <td><?php echo $row['fullname']; ?></td>
+        <td><?php echo $row['phone']; ?></td>
+        <td><?php echo $row['address']; ?></td>
+        <td><?php echo number_format($row['total_price'], 0, ',', '.'); ?> đ</td>
+        <td class="status delivering">Đang giao</td>
+        <td>
+            <?php if (!empty($row['shipper_name'])) { ?>
+                <span id="shipper_<?php echo $row['order_id']; ?>">
+                    <?php echo $row['shipper_name'] . " (" . $row['shipper_phone'] . ")"; ?>
+                </span>
+            <?php } else { ?>
+                <form id="assignShipperForm_<?php echo $row['order_id']; ?>">
+                    <input type="hidden" name="order_id" value="<?php echo $row['order_id']; ?>">
+                    <select name="shipper_id" required>
+                        <option value="">Chọn shipper</option>
+                        <?php foreach ($shippers as $shipper) { ?>
+                            <option value="<?php echo $shipper['id']; ?>">
+                                <?php echo $shipper['name'] . " (" . $shipper['phone'] . ")"; ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                    <button type="button" class="btn btn-assign" onclick="assignShipper(<?php echo $row['order_id']; ?>)">Gán</button>
+                </form>
+            <?php } ?>
+        </td>
+        <td>
+            <button class="btn btn-complete" onclick="completeOrder(<?php echo $row['order_id']; ?>)">Hoàn tất</button>
+        </td>
+    </tr>
+    <?php } ?>
+</table>
+<?php echo renderPagination($total_delivering, $limit, $page_delivering, 'page_delivering'); ?>
 
-                <td>
-                    <?php if (!empty($row['shipper_name'])) { ?>
-                        <span id="shipper_<?php echo $row['order_id']; ?>">
-                            <?php echo $row['shipper_name'] . " (" . $row['shipper_phone'] . ")"; ?>
-                        </span>
-                    <?php } else { ?>
-                        <form id="assignShipperForm_<?php echo $row['order_id']; ?>">
-                            <input type="hidden" name="order_id" value="<?php echo $row['order_id']; ?>">
-                            <select name="shipper_id" required>
-                                <option value="">Chọn shipper</option>
-                                <?php foreach ($shippers as $shipper) { ?>
-                                    <option value="<?php echo $shipper['id']; ?>">
-                                        <?php echo $shipper['name'] . " (" . $shipper['phone'] . ")"; ?>
-                                    </option>
-                                <?php } ?>
-                            </select>
-                            <button type="button" onclick="assignShipper(<?php echo $row['order_id']; ?>)">Gán</button>
-                        </form>
-                    <?php } ?>
-                </td>
+<h2>✅ DANH SÁCH ĐƠN HÀNG ĐÃ GIAO</h2>
+<table>
+    <tr>
+        <th>Mã đơn</th><th>Khách hàng</th><th>Điện thoại</th><th>Địa chỉ</th>
+        <th>Tổng tiền</th><th>Trạng thái</th><th>Shipper</th><th>Ngày giao</th>
+    </tr>
+    <?php while ($row = $result_delivered->fetch_assoc()) { ?>
+    <tr>
+        <td>ĐH<?php echo $row['order_id']; ?></td>
+        <td><?php echo $row['fullname']; ?></td>
+        <td><?php echo $row['phone']; ?></td>
+        <td><?php echo $row['address']; ?></td>
+        <td><?php echo number_format($row['total_price'], 0, ',', '.'); ?> đ</td>
+        <td class="status delivered">Hoàn thành</td>
+        <td><?php echo $row['shipper_name'] . " (" . $row['shipper_phone'] . ")"; ?></td>
+        <td><?php echo date('d/m/Y H:i', strtotime($row['created_at'])); ?></td>
+    </tr>
+    <?php } ?>
+</table>
+<?php echo renderPagination($total_delivered, $limit, $page_delivered, 'page_delivered'); ?>
 
-                <td>
-                    <button onclick="completeOrder(<?php echo $row['order_id']; ?>)">Hoàn tất</button>
-                </td>
-            </tr>
-        <?php } ?>
-    </table>
+<script>
+function assignShipper(orderId) {
+    let formData = $("#assignShipperForm_" + orderId).serialize();
+    $.post("modules/assign_shipper.php", formData, function(response) {
+        // Lấy thông tin shipper đã chọn
+        let shipperText = $("#assignShipperForm_" + orderId + " select option:selected").text();
+        // Thay form bằng tên shipper
+        $("#assignShipperForm_" + orderId).parent().html('<span id="shipper_' + orderId + '">' + shipperText + '</span>');
+        alert("Gán shipper thành công!");
+    }).fail(function() {
+        alert("Lỗi khi gán shipper!");
+    });
+}
 
-    <script>
-        function assignShipper(orderId) {
-            let formData = $("#assignShipperForm_" + orderId).serialize();
+function completeOrder(orderId) {
+    $.post("modules/update_delivery_status.php", { order_id: orderId, complete: true }, function(response) {
+        // Cập nhật trạng thái trực tiếp
+        let row = $("#order_" + orderId);
+        row.find(".status").removeClass("delivering").addClass("delivered").text("Hoàn tất");
+        row.find(".btn-complete").remove(); // ẩn nút hoàn tất
+        alert("Đã hoàn tất đơn hàng!");
+    }).fail(function() {
+        alert("Lỗi khi cập nhật trạng thái!");
+    });
+}
+</script>
 
-            $.post("modules/assign_shipper.php", formData, function(response) {
-                $("#shipper_" + orderId).html(response);
-                alert("Gán shipper thành công!");
-                reloadCurrentModule();
-            }).fail(function() {
-                alert("Lỗi khi gán shipper!");
-            });
-        }
-
-        function completeOrder(orderId) {
-            $.post("modules/update_delivery_status.php", { order_id: orderId, complete: true }, function(response) {
-                alert("Cập nhật trạng thái đơn hàng thành công!");
-                $("#order_" + orderId).remove();
-            }).fail(function() {
-                alert("Lỗi khi cập nhật trạng thái đơn hàng!");
-            });
-        }
-    </script>
 </body>
 </html>
